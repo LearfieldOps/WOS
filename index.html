@@ -45,7 +45,26 @@
         body { font-family: 'Segoe UI', sans-serif; background: var(--body-bg); color: var(--text-main); margin-top: 110px; padding: 15px; transition: margin-top 0.3s; }
         .search-header { position: fixed; top: 0; left: 0; right: 0; background: var(--header-bg); backdrop-filter: blur(15px); padding: 10px 30px 0 30px; z-index: 1000; border-bottom: 1px solid var(--border-color); }
         .header-top-row { display: flex; align-items: center; justify-content: space-between; min-height: 65px; padding-bottom: 10px; gap: 15px; flex-wrap: wrap; }
-        .header-clock { font-family: monospace; font-size: 1.1rem; color: var(--primary-blue); background: rgba(0,0,0,0.2); padding: 4px 12px; border-radius: 6px; border: 1px solid var(--border-color); min-width: 145px; text-align: center; }
+        
+        .header-clock { 
+            font-family: monospace; 
+            font-size: 1.15rem; 
+            font-weight: 700;
+            color: #93c5fd; 
+            background: #0f172a; 
+            padding: 5px 14px; 
+            border-radius: 6px; 
+            border: 1px solid #3b82f6; 
+            min-width: 150px; 
+            text-align: center;
+            letter-spacing: 0.04em;
+        }
+
+        body.light-mode .header-clock {
+            color: var(--primary-blue);
+            background: rgba(0,0,0,0.05);
+            border-color: var(--border-color);
+        }
         
         /* Distinct Pinned Split-Screen Deck */
         #pinned-outer { 
@@ -145,7 +164,6 @@
 <body>
 
     <div id="audio-bank"></div>
-    <input type="file" id="scheduleFileInput" accept=".csv" style="display:none;" onchange="handleScheduleUpload(event)">
 
     <div class="search-header" id="mainHeader">
         <div class="header-top-row">
@@ -153,12 +171,11 @@
                 <img src="Logo.png" alt="Logo" style="height:45px;">
                 <div>
                     <div style="font-weight:900; font-size:1.4rem;">JC Wall of Sound</div>
-                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-14.3</div>
+                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-15.1</div>
                 </div>
             </div>
             <div class="header-clock" id="digitalClock">--:--:-- --</div>
             <div class="controls-wrapper" style="display:flex; gap:10px; align-items: center;">
-                <button onclick="document.getElementById('scheduleFileInput').click()" class="play-btn" style="background:var(--primary-blue); color:white; padding:8px 14px; white-space:nowrap;">📅 Load Today's Schedule</button>
                 <input type="text" id="schoolSearch" placeholder="Filter schools..." oninput="handleSearch(this.value)" style="padding:8px 15px; border-radius:20px; border:1px solid var(--border-color); background:var(--input-bg); color:var(--text-main);">
                 <button onclick="toggleMobileView()" id="mobileToggleBtn" class="play-btn" style="padding:8px 15px; color:var(--text-main); min-width: 80px;">📱 Mobile</button>
                 <button onclick="toggleTheme()" class="play-btn" style="padding:8px 15px; color:var(--text-main); min-width: 80px;">🌓 Mode</button>
@@ -234,7 +251,7 @@
             container.innerHTML = '';
             pinnedContainer.innerHTML = '';
 
-            // 1. Render pinned schools in exact chronological / pinned order (soonest on top)
+            // 1. Render pinned schools in exact chronological / pinned order
             pinnedSchools.forEach(schoolName => {
                 const item = schoolData.find(s => s.school === schoolName);
                 if (item) {
@@ -301,7 +318,7 @@
                 pinnedSchools.splice(i, 1);
                 delete scheduleMeta[name];
             } else {
-                pinnedSchools.push(name);
+                pinnedSchools.unshift(name);
             }
             renderList();
         }
@@ -473,18 +490,6 @@
 
             renderList();
             return true;
-        }
-
-        function handleScheduleUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                processScheduleCSV(e.target.result, file.name);
-                event.target.value = '';
-            };
-            reader.readAsText(file);
         }
 
         // Automatically load today's CSV from the GitHub Pages Schedules folder.
