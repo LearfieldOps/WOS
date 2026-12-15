@@ -161,7 +161,7 @@
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #64748b;
+            background: #eab308;
             flex-shrink: 0;
             box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
             transition: background-color 0.2s, box-shadow 0.2s;
@@ -210,7 +210,7 @@
                 <img src="Logo.png" alt="Logo" style="height:45px;">
                 <div>
                     <div style="font-weight:900; font-size:1.4rem;">JC Wall of Sound</div>
-                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-15.2</div>
+                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-15.3</div>
                 </div>
             </div>
             <div class="header-clock" id="digitalClock">--:--:-- --</div>
@@ -424,8 +424,8 @@
                         <div style="font-size:0.65rem; font-weight:900; text-align:center; text-transform:uppercase;">${key}: ${id} <span id="status-${id}" class="status-tag"></span></div>
                         <canvas class="vu-meter" id="vu-${id}" width="200" height="18"></canvas>
                         <div style="display:flex; gap:5px;">
-                            <button class="play-btn" id="btn1-${id}" onclick="toggleStream('${id}', 1)"><span class="stream-dot" data-stream="${id}-1"></span><span class="btn-label">Primary</span></button>
-                            <button class="play-btn" id="btn2-${id}" onclick="toggleStream('${id}', 2)"><span class="stream-dot" data-stream="${id}-2"></span><span class="btn-label">Backup</span></button>
+                            <button class="play-btn" id="btn1-${id}" onclick="toggleStream('${id}', 1)"><span class="stream-dot checking" data-stream="${id}-1"></span><span class="btn-label">Primary</span></button>
+                            <button class="play-btn" id="btn2-${id}" onclick="toggleStream('${id}', 2)"><span class="stream-dot checking" data-stream="${id}-2"></span><span class="btn-label">Backup</span></button>
                         </div>
                     </div>`;
                 }
@@ -617,7 +617,7 @@
 
             const label = document.getElementById('pinned-header-label');
             if (pinnedSchools.length > 0) {
-                label.textContent = `📌 Pinned Streams — ${pinnedSchools.length} Upcoming Schools (Soonest First) — ${scheduleFileName}`;
+                label.textContent = `📌 Pinned Streams — ${pinnedSchools.length} External Broadcasts — ${scheduleFileName}`;
             } else {
                 label.textContent = `📌 Pinned Streams — ${scheduleFileName}`;
                 alert(`Schedule loaded (${fileName}), but no matching upcoming broadcasts were found after ${now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`);
