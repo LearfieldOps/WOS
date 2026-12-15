@@ -138,9 +138,48 @@
         .player-box { background: rgba(0,0,0,0.05); padding: 8px; border-radius: 6px; border: 1px solid var(--border-color); min-width: 210px; display: flex; flex-direction: column; gap: 6px; }
         .vu-meter { width: 100%; height: 18px; background: #000; border-radius: 4px; display: block; }
         
-        .play-btn { flex: 1; padding: 6px; border-radius: 4px; border: none; font-weight: bold; cursor: pointer; background: var(--btn-idle); color: var(--text-dim); font-size: 0.65rem; text-transform: uppercase; }
+        .play-btn {
+            flex: 1;
+            padding: 6px 8px;
+            border-radius: 4px;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            background: var(--btn-idle);
+            color: var(--text-dim);
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
         .play-btn:hover { background: var(--btn-hover); color: var(--text-main); }
         .play-btn.playing { background: var(--stop-red) !important; color: white !important; }
+
+        .stream-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #64748b;
+            flex-shrink: 0;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+            transition: background-color 0.2s, box-shadow 0.2s;
+        }
+        .stream-dot.checking {
+            background: #eab308;
+        }
+        .stream-dot.active {
+            background: var(--active-green);
+            box-shadow: 0 0 6px var(--active-green);
+        }
+        .stream-dot.inactive {
+            background: var(--stop-red);
+            box-shadow: 0 0 6px var(--stop-red);
+        }
+        .play-btn.playing .stream-dot {
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+        }
         
         .status-tag { font-size: 0.65rem; font-weight: 900; }
         .status-offline { color: var(--stop-red); }
@@ -171,7 +210,7 @@
                 <img src="Logo.png" alt="Logo" style="height:45px;">
                 <div>
                     <div style="font-weight:900; font-size:1.4rem;">JC Wall of Sound</div>
-                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-15.1</div>
+                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-15.2</div>
                 </div>
             </div>
             <div class="header-clock" id="digitalClock">--:--:-- --</div>
@@ -206,9 +245,104 @@
         
         let audioCtx, activeLS = null;
         const analysers = {}, sourceNodes = {}, animationIds = {}, peaks = {}, peakTimes = {};
+        const streamHealth = {}; // Maps `${id}-${server}` -> 'checking' | 'active' | 'inactive'
         let pinnedSchools = [];
         let scheduleMeta = {}; // Maps school name -> { startTimeLabel, title }
         let scheduleFileName = '';
+
+        function getStreamUrl(id, server) {
+            return server === 1
+                ? `https://chi-master1-entry-img1.leanstream-hd.com:2113/${id}-MP3`
+                : `https://hil-master1-entry-img2.leanstream-hd.com:2113/${id}-MP3`;
+        }
+
+        function setStreamIndicator(id, server, state) {
+            streamHealth[`${id}-${server}`] = state;
+            document.querySelectorAll(`.stream-dot[data-stream="${id}-${server}"]`).forEach(dot => {
+                dot.classList.remove('checking', 'active', 'inactive');
+                if (state) dot.classList.add(state);
+                const label = server === 1 ? 'Primary' : 'Backup';
+                if (state === 'active') dot.title = `${label}: Stream Active`;
+                else if (state === 'inactive') dot.title = `${label}: Stream Inactive`;
+                else if (state === 'checking') dot.title = `${label}: Checking stream...`;
+                else dot.title = label;
+            });
+        }
+
+        function applyCachedIndicators() {
+            Object.entries(streamHealth).forEach(([key, state]) => {
+                const lastDash = key.lastIndexOf('-');
+                const id = key.slice(0, lastDash);
+                const server = Number(key.slice(lastDash + 1));
+                setStreamIndicator(id, server, state);
+            });
+        }
+
+        function probeSingleStream(id, server, timeoutMs = 6000) {
+            setStreamIndicator(id, server, 'checking');
+
+            return new Promise(resolve => {
+                const probeAudio = new Audio();
+                probeAudio.preload = 'metadata';
+                probeAudio.muted = true;
+
+                let settled = false;
+                const finish = (isActive) => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    probeAudio.removeEventListener('loadedmetadata', onReady);
+                    probeAudio.removeEventListener('canplay', onReady);
+                    probeAudio.removeEventListener('error', onFail);
+                    probeAudio.src = '';
+                    probeAudio.load();
+                    setStreamIndicator(id, server, isActive ? 'active' : 'inactive');
+                    resolve(isActive);
+                };
+
+                const onReady = () => finish(true);
+                const onFail = () => finish(false);
+                const timer = setTimeout(() => finish(false), timeoutMs);
+
+                probeAudio.addEventListener('loadedmetadata', onReady, { once: true });
+                probeAudio.addEventListener('canplay', onReady, { once: true });
+                probeAudio.addEventListener('error', onFail, { once: true });
+
+                probeAudio.src = `${getStreamUrl(id, server)}?probe=${Date.now()}`;
+                probeAudio.load();
+            });
+        }
+
+        async function probeStreams(targets, concurrency = 6) {
+            const queue = [...targets];
+            const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+                while (queue.length > 0) {
+                    const next = queue.shift();
+                    if (!next) break;
+                    await probeSingleStream(next.id, next.server);
+                }
+            });
+            await Promise.all(workers);
+        }
+
+        function collectAllStreamTargets() {
+            const seen = new Set();
+            const targets = [];
+            schoolData.forEach(item => {
+                ['ls1', 'ls2', 'ls3', 'ls4', 'ls5'].forEach(key => {
+                    const id = item[key];
+                    if (!id) return;
+                    [1, 2].forEach(server => {
+                        const sig = `${id}-${server}`;
+                        if (!seen.has(sig)) {
+                            seen.add(sig);
+                            targets.push({ id, server });
+                        }
+                    });
+                });
+            });
+            return targets;
+        }
 
         function updateClock() {
             document.getElementById('digitalClock').textContent = new Date().toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -270,6 +404,7 @@
             pinnedOuter.style.display = hasPins ? 'block' : 'none';
             directoryDivider.style.display = hasPins ? 'block' : 'none';
 
+            applyCachedIndicators();
             if (activeLS) syncUI(activeLS.id, activeLS.server);
             const currentSearch = document.getElementById('schoolSearch').value;
             if (currentSearch) handleSearch(currentSearch);
@@ -289,8 +424,8 @@
                         <div style="font-size:0.65rem; font-weight:900; text-align:center; text-transform:uppercase;">${key}: ${id} <span id="status-${id}" class="status-tag"></span></div>
                         <canvas class="vu-meter" id="vu-${id}" width="200" height="18"></canvas>
                         <div style="display:flex; gap:5px;">
-                            <button class="play-btn" id="btn1-${id}" onclick="toggleStream('${id}', 1)">Primary</button>
-                            <button class="play-btn" id="btn2-${id}" onclick="toggleStream('${id}', 2)">Backup</button>
+                            <button class="play-btn" id="btn1-${id}" onclick="toggleStream('${id}', 1)"><span class="stream-dot" data-stream="${id}-1"></span><span class="btn-label">Primary</span></button>
+                            <button class="play-btn" id="btn2-${id}" onclick="toggleStream('${id}', 2)"><span class="stream-dot" data-stream="${id}-2"></span><span class="btn-label">Backup</span></button>
                         </div>
                     </div>`;
                 }
@@ -528,6 +663,7 @@
             stopAllStreams();
 
             audio.onerror = () => {
+                setStreamIndicator(id, server, 'inactive');
                 const st = document.getElementById(`status-${id}`);
                 if (st) { st.innerText = "INACTIVE"; st.className = "status-tag status-offline"; }
             };
@@ -541,21 +677,29 @@
                 sourceNodes[id] = node; analysers[id] = analyser;
             }
 
-            const url = server === 1 ? `https://chi-master1-entry-img1.leanstream-hd.com:2113/${id}-MP3` : `https://hil-master1-entry-img2.leanstream-hd.com:2113/${id}-MP3`;
+            const url = getStreamUrl(id, server);
             audio.src = `${url}?cb=${Date.now()}`;
             audio.play().then(() => {
+                setStreamIndicator(id, server, 'active');
                 activeLS = { id, server };
                 syncUI(id, server);
             }).catch(e => {
+                setStreamIndicator(id, server, 'inactive');
                 const st = document.getElementById(`status-${id}`);
                 if (st) { st.innerText = "INACTIVE"; st.className = "status-tag status-offline"; }
             });
         }
 
+        function setButtonLabel(btn, text) {
+            if (!btn) return;
+            const labelSpan = btn.querySelector('.btn-label');
+            if (labelSpan) labelSpan.textContent = text;
+        }
+
         function syncUI(id, server) {
             const btn = document.getElementById(`btn${server}-${id}`);
             const box = document.getElementById(`box-${id}`);
-            if (btn) { btn.innerText = "STOP"; btn.classList.add('playing'); }
+            if (btn) { setButtonLabel(btn, "STOP"); btn.classList.add('playing'); }
             if (box) box.closest('.school-card').classList.add('is-playing');
             const st = document.getElementById(`status-${id}`);
             if (st) { st.innerText = "ONLINE"; st.className = "status-tag status-online"; }
@@ -571,12 +715,16 @@
             document.querySelectorAll('audio').forEach(a => { 
                 a.pause(); a.src = ""; a.load(); a.onerror = null; 
             });
-            document.querySelectorAll('.play-btn').forEach(b => { 
-                if(b.innerText==="STOP") b.innerText = b.id.includes('btn1') ? "Primary" : "Backup"; 
+            document.querySelectorAll('.play-btn').forEach(b => {
+                const label = b.querySelector('.btn-label');
+                if (label && label.textContent === "STOP") {
+                    label.textContent = b.id.includes('btn1') ? "Primary" : "Backup";
+                }
                 b.classList.remove('playing'); 
             });
             document.querySelectorAll('.school-card').forEach(c => c.classList.remove('is-playing'));
             document.querySelectorAll('.status-tag').forEach(s => s.innerText = "");
+            applyCachedIndicators();
         }
 
         function clearCanvas(id) {
@@ -620,6 +768,18 @@
             if (card) {
                 card.style.opacity = "0.4";
                 setTimeout(() => { card.style.opacity = "1"; }, 500);
+
+                const schoolTargets = [];
+                card.querySelectorAll('.stream-dot').forEach(dot => {
+                    const sig = dot.dataset.stream;
+                    const lastDash = sig.lastIndexOf('-');
+                    const id = sig.slice(0, lastDash);
+                    const server = Number(sig.slice(lastDash + 1));
+                    schoolTargets.push({ id, server });
+                });
+                if (schoolTargets.length > 0) {
+                    probeStreams(schoolTargets, 4);
+                }
             }
         }
 
@@ -634,6 +794,7 @@
         renderList();
         window.addEventListener('resize', adjustHeaderMargin);
         autoLoadTodaysSchedule();
+        probeStreams(collectAllStreamTargets(), 6);
     </script>
 </body>
 </html>
