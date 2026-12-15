@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JC Wall of Sound</title>
-<link rel="icon" type="image/png" href="Logo.png">
+    <link rel="icon" type="image/png" href="Logo.png">
     <style>
         :root {
             --primary-blue: #3b82f6;
@@ -13,7 +13,9 @@
             --stop-red: #ef4444;     
             --card-bg: #1e293b;
             --body-bg: #0f172a;
-            --header-bg: #1e293bcc;
+            --header-bg: #1e293be6;
+            --pinned-bg: #111b2e;
+            --pinned-card-bg: #17253d;
             --btn-idle: #334155;
             --btn-hover: #475569;
             --text-main: #f1f5f9;
@@ -29,21 +31,59 @@
             --stop-red: #dc2626;     
             --card-bg: #ffffff;
             --body-bg: #f1f5f9;
-            --header-bg: #ffffffcc;
+            --header-bg: #ffffffee;
+            --pinned-bg: #e8eef8;
+            --pinned-card-bg: #ffffff;
             --btn-idle: #e2e8f0;
             --btn-hover: #cbd5e1;
             --text-main: #1e293b;
             --text-dim: #64748b;
-            --border-color: #e2e8f0;
+            --border-color: #cbd5e1;
             --input-bg: #ffffff;
         }
 
         body { font-family: 'Segoe UI', sans-serif; background: var(--body-bg); color: var(--text-main); margin-top: 110px; padding: 15px; transition: margin-top 0.3s; }
-        .search-header { position: fixed; top: 0; left: 0; right: 0; background: var(--header-bg); backdrop-filter: blur(15px); padding: 10px 30px; z-index: 1000; border-bottom: 1px solid var(--border-color); }
-        .header-top-row { display: flex; align-items: center; justify-content: space-between; height: 65px; gap: 15px; flex-wrap: wrap; }
+        .search-header { position: fixed; top: 0; left: 0; right: 0; background: var(--header-bg); backdrop-filter: blur(15px); padding: 10px 30px 0 30px; z-index: 1000; border-bottom: 1px solid var(--border-color); }
+        .header-top-row { display: flex; align-items: center; justify-content: space-between; min-height: 65px; padding-bottom: 10px; gap: 15px; flex-wrap: wrap; }
         .header-clock { font-family: monospace; font-size: 1.1rem; color: var(--primary-blue); background: rgba(0,0,0,0.2); padding: 4px 12px; border-radius: 6px; border: 1px solid var(--border-color); min-width: 145px; text-align: center; }
         
-        #pinned-outer { border-top: 1px solid var(--border-color); padding: 10px 0; display: none; background: rgba(0,0,0,0.1); margin: 0 -30px; padding-left: 30px; }
+        /* Distinct Pinned Split-Screen Deck */
+        #pinned-outer { 
+            border-top: 2px solid var(--primary-blue); 
+            border-bottom: 3px solid var(--primary-blue);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+            padding: 12px 30px 14px 30px; 
+            display: none; 
+            background: var(--pinned-bg); 
+            margin: 0 -30px; 
+            max-height: 46vh; 
+            overflow-y: auto; 
+        }
+
+        #pinned-outer .school-card {
+            background: var(--pinned-card-bg);
+            border-left: 4px solid var(--primary-blue);
+            margin-bottom: 8px;
+        }
+
+        #pinned-outer .school-card.is-playing {
+            border-color: var(--active-green);
+            border-left: 4px solid var(--active-green);
+            background: var(--active-bg);
+        }
+
+        .directory-divider {
+            display: none;
+            font-size: 0.7rem;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            padding: 4px 4px 10px 4px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
         .school-card { background: var(--card-bg); margin-bottom: 10px; padding: 12px 20px; border-radius: 10px; display: flex; align-items: center; gap: 20px; border: 1px solid var(--border-color); }
         .school-card.is-playing { border-color: var(--active-green); background: var(--active-bg); }
         
@@ -53,7 +93,27 @@
 
         .refresh-btn {
             background: var(--btn-idle); border: 1px solid var(--border-color); border-radius: 50%;
-            width: 26px; height: 26px; cursor: pointer; font-size: 0.9em; color: var(--text-dim);
+            width: 26px; height: 26px; cursor: pointer; font-size: 0.9em; color: var(--text-dim); flex-shrink: 0;
+        }
+
+        .sched-badge {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--primary-blue);
+            background: rgba(59, 130, 246, 0.14);
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            padding: 3px 9px;
+            border-radius: 4px;
+            margin-top: 5px;
+            display: inline-block;
+            line-height: 1.35;
+        }
+
+        /* Higher-contrast event details in the default dark theme */
+        body:not(.light-mode) .sched-badge {
+            color: #bfdbfe;
+            background: rgba(30, 64, 175, 0.32);
+            border-color: rgba(96, 165, 250, 0.65);
         }
 
         .player-box { background: rgba(0,0,0,0.05); padding: 8px; border-radius: 6px; border: 1px solid var(--border-color); min-width: 210px; display: flex; flex-direction: column; gap: 6px; }
@@ -71,8 +131,8 @@
 
         /* Mobile View Mode Styles */
         body.mobile-view { padding: 8px; }
-        body.mobile-view .search-header { padding: 10px 15px; }
-        body.mobile-view .header-top-row { height: auto; padding-bottom: 5px; flex-direction: column; align-items: stretch; gap: 10px; }
+        body.mobile-view .search-header { padding: 10px 15px 0 15px; }
+        body.mobile-view .header-top-row { height: auto; padding-bottom: 8px; flex-direction: column; align-items: stretch; gap: 10px; }
         body.mobile-view .header-clock { display: none; }
         body.mobile-view .school-card { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
         body.mobile-view .name-area { min-width: 0; width: 100%; }
@@ -85,6 +145,7 @@
 <body>
 
     <div id="audio-bank"></div>
+    <input type="file" id="scheduleFileInput" accept=".csv" style="display:none;" onchange="handleScheduleUpload(event)">
 
     <div class="search-header" id="mainHeader">
         <div class="header-top-row">
@@ -92,24 +153,31 @@
                 <img src="Logo.png" alt="Logo" style="height:45px;">
                 <div>
                     <div style="font-weight:900; font-size:1.4rem;">JC Wall of Sound</div>
-                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.03-20.7</div>
+                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-14.3</div>
                 </div>
             </div>
             <div class="header-clock" id="digitalClock">--:--:-- --</div>
             <div class="controls-wrapper" style="display:flex; gap:10px; align-items: center;">
+                <button onclick="document.getElementById('scheduleFileInput').click()" class="play-btn" style="background:var(--primary-blue); color:white; padding:8px 14px; white-space:nowrap;">📅 Load Today's Schedule</button>
                 <input type="text" id="schoolSearch" placeholder="Filter schools..." oninput="handleSearch(this.value)" style="padding:8px 15px; border-radius:20px; border:1px solid var(--border-color); background:var(--input-bg); color:var(--text-main);">
                 <button onclick="toggleMobileView()" id="mobileToggleBtn" class="play-btn" style="padding:8px 15px; color:var(--text-main); min-width: 80px;">📱 Mobile</button>
-                <button onclick="toggleTheme()" class="play-btn" style="padding:8px 15px; color:var(--text-main); min-width: 80px;">🌗 Mode</button>
+                <button onclick="toggleTheme()" class="play-btn" style="padding:8px 15px; color:var(--text-main); min-width: 80px;">🌓 Mode</button>
                 <button onclick="stopAllStreams()" class="play-btn" style="background:var(--stop-red); color:white; padding:8px 15px; min-width: 90px;">Stop All</button>
             </div>
         </div>
         <div id="pinned-outer">
-            <div style="font-size: 0.65rem; font-weight: 900; color: var(--primary-blue); text-transform: uppercase; margin-bottom: 5px;">Pinned Streams</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <div id="pinned-header-label" style="font-size: 0.72rem; font-weight: 900; letter-spacing: 0.06em; color: var(--primary-blue); text-transform: uppercase;">📌 Pinned Streams</div>
+                <button onclick="clearAllPins()" style="background:var(--btn-idle); border:1px solid var(--border-color); border-radius:4px; padding:3px 10px; color:var(--text-main); font-size:0.65rem; font-weight:bold; cursor:pointer;">Clear Pins</button>
+            </div>
             <div id="pinned-container" style="display: flex; flex-direction: column;"></div>
         </div>
     </div>
 
-    <div class="container" id="list-container"></div>
+    <div class="container">
+        <div id="directory-divider" class="directory-divider">All Schools Directory</div>
+        <div id="list-container"></div>
+    </div>
 
     <script src="data.js"></script>
     <script>
@@ -117,10 +185,13 @@
         const container = document.getElementById('list-container');
         const pinnedContainer = document.getElementById('pinned-container');
         const pinnedOuter = document.getElementById('pinned-outer');
+        const directoryDivider = document.getElementById('directory-divider');
         
         let audioCtx, activeLS = null;
         const analysers = {}, sourceNodes = {}, animationIds = {}, peaks = {}, peakTimes = {};
         let pinnedSchools = [];
+        let scheduleMeta = {}; // Maps school name -> { startTimeLabel, title }
+        let scheduleFileName = '';
 
         function updateClock() {
             document.getElementById('digitalClock').textContent = new Date().toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -140,7 +211,7 @@
         }
 
         function adjustHeaderMargin() {
-            document.body.style.marginTop = `${document.getElementById('mainHeader').offsetHeight + 20}px`;
+            document.body.style.marginTop = `${document.getElementById('mainHeader').offsetHeight + 18}px`;
         }
 
         function initAudioBank() {
@@ -160,14 +231,31 @@
         }
 
         function renderList() {
-            container.innerHTML = ''; pinnedContainer.innerHTML = '';
-            schoolData.forEach(item => {
-                const isPinned = pinnedSchools.includes(item.school);
-                const card = createCard(item, isPinned);
-                if (isPinned) pinnedContainer.appendChild(card); else container.appendChild(card);
+            container.innerHTML = '';
+            pinnedContainer.innerHTML = '';
+
+            // 1. Render pinned schools in exact chronological / pinned order (soonest on top)
+            pinnedSchools.forEach(schoolName => {
+                const item = schoolData.find(s => s.school === schoolName);
+                if (item) {
+                    pinnedContainer.appendChild(createCard(item, true));
+                }
             });
-            pinnedOuter.style.display = pinnedSchools.length > 0 ? 'block' : 'none';
+
+            // 2. Render remaining unpinned schools in default alphabetical order
+            schoolData.forEach(item => {
+                if (!pinnedSchools.includes(item.school)) {
+                    container.appendChild(createCard(item, false));
+                }
+            });
+
+            const hasPins = pinnedSchools.length > 0;
+            pinnedOuter.style.display = hasPins ? 'block' : 'none';
+            directoryDivider.style.display = hasPins ? 'block' : 'none';
+
             if (activeLS) syncUI(activeLS.id, activeLS.server);
+            const currentSearch = document.getElementById('schoolSearch').value;
+            if (currentSearch) handleSearch(currentSearch);
             setTimeout(adjustHeaderMargin, 10);
         }
 
@@ -190,11 +278,18 @@
                     </div>`;
                 }
             });
+
+            const meta = isPinned ? scheduleMeta[item.school] : null;
+            const badgeHtml = meta ? `<div class="sched-badge">${meta.startTimeLabel} • ${meta.title}</div>` : '';
+
             card.innerHTML = `
                 <div class="name-area">
                     <button class="pin-btn ${isPinned?'active':''}" onclick="togglePin('${item.school}')">📌</button>
                     <button class="refresh-btn" onclick="refreshSchool('${cardId}')">↻</button>
-                    <div style="font-weight:800; font-size:1.2rem;">${item.school}</div>
+                    <div>
+                        <div style="font-weight:800; font-size:1.2rem;">${item.school}</div>
+                        ${badgeHtml}
+                    </div>
                 </div>
                 <div class="players-wrapper" style="display:flex; gap:10px; flex-wrap:wrap; flex:1;">${phtml}</div>`;
             return card;
@@ -202,10 +297,222 @@
 
         function togglePin(name) {
             const i = pinnedSchools.indexOf(name);
-            if (i > -1) pinnedSchools.splice(i, 1); else if (pinnedSchools.length < 5) pinnedSchools.push(name);
+            if (i > -1) {
+                pinnedSchools.splice(i, 1);
+                delete scheduleMeta[name];
+            } else {
+                pinnedSchools.push(name);
+            }
             renderList();
         }
 
+        function clearAllPins() {
+            pinnedSchools = [];
+            scheduleMeta = {};
+            scheduleFileName = '';
+            document.getElementById('pinned-header-label').textContent = '📌 Pinned Streams';
+            renderList();
+        }
+
+        // --- Schedule CSV Loading & Matching ---
+        function parseCSV(text) {
+            const rows = [];
+            let currentRow = [];
+            let currentVal = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                const nextChar = text[i + 1];
+
+                if (char === '"') {
+                    if (inQuotes && nextChar === '"') {
+                        currentVal += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    currentRow.push(currentVal.trim());
+                    currentVal = '';
+                } else if ((char === '\r' || char === '\n') && !inQuotes) {
+                    if (char === '\r' && nextChar === '\n') i++;
+                    currentRow.push(currentVal.trim());
+                    if (currentRow.some(cell => cell !== '')) rows.push(currentRow);
+                    currentRow = [];
+                    currentVal = '';
+                } else {
+                    currentVal += char;
+                }
+            }
+            if (currentVal !== '' || currentRow.length > 0) {
+                currentRow.push(currentVal.trim());
+                if (currentRow.some(cell => cell !== '')) rows.push(currentRow);
+            }
+            return rows;
+        }
+
+        function parseStartTime(timeStr, now) {
+            if (!timeStr) return null;
+            const clean = timeStr.trim();
+
+            const timeMatch = clean.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+            if (!timeMatch) return null;
+
+            let hours = parseInt(timeMatch[1], 10);
+            const minutes = parseInt(timeMatch[2], 10);
+            const seconds = timeMatch[3] ? parseInt(timeMatch[3], 10) : 0;
+            const meridiem = timeMatch[4] ? timeMatch[4].toUpperCase() : null;
+
+            if (meridiem === 'PM' && hours < 12) hours += 12;
+            if (meridiem === 'AM' && hours === 12) hours = 0;
+
+            const parsedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, seconds);
+
+            const dateMatch = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+            if (dateMatch) {
+                const month = parseInt(dateMatch[1], 10) - 1;
+                const day = parseInt(dateMatch[2], 10);
+                let year = parseInt(dateMatch[3], 10);
+                if (year < 100) year += 2000;
+                parsedDate.setFullYear(year, month, day);
+            }
+
+            return parsedDate;
+        }
+
+        function matchSchoolFromCalendar(calendarName) {
+            if (!calendarName) return null;
+            const calLower = calendarName.toLowerCase();
+
+            // Sort longest school name first so "Oklahoma State" matches before "Oklahoma"
+            const sortedSchools = [...schoolData]
+                .filter(s => s.school !== 'Backup' && s.school !== 'z-Test Channel')
+                .sort((a, b) => b.school.length - a.school.length);
+
+            for (const item of sortedSchools) {
+                const escaped = item.school.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const regex = new RegExp(`\\b${escaped}\\b`, 'i');
+                if (regex.test(calLower)) {
+                    return item.school;
+                }
+            }
+            return null;
+        }
+
+        function processScheduleCSV(csvText, fileName) {
+            const rows = parseCSV(csvText);
+            if (rows.length < 2) {
+                alert("The selected CSV file appears to be empty.");
+                return false;
+            }
+
+            // Detect header row vs data row
+            let startIdx = 0;
+            const headerB = (rows[0][1] || '').toLowerCase();
+            const headerD = (rows[0][3] || '').toLowerCase();
+            if (headerB.includes('calendar') || headerD.includes('start')) {
+                startIdx = 1;
+            }
+
+            const now = new Date();
+            const upcomingBroadcasts = [];
+
+            for (let i = startIdx; i < rows.length; i++) {
+                const row = rows[i];
+                const calendarName = row[1]; // Column B
+                const startTimeRaw = row[3]; // Column D
+                const eventTitle   = row[6] || calendarName; // Column G (Title)
+
+                const startDate = parseStartTime(startTimeRaw, now);
+                if (!startDate) continue;
+
+                // Keep broadcasts starting now or later
+                if (startDate >= now) {
+                    const matchedSchool = matchSchoolFromCalendar(calendarName);
+                    if (matchedSchool) {
+                        upcomingBroadcasts.push({
+                            school: matchedSchool,
+                            startDate: startDate,
+                            startTimeLabel: startDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+                            title: eventTitle
+                        });
+                    }
+                }
+            }
+
+            // Sort chronologically: soonest start time first
+            upcomingBroadcasts.sort((a, b) => a.startDate - b.startDate);
+
+            // Pin every unique school with an upcoming broadcast, in chronological order.
+            // The user can manually unpin any school afterward.
+            const scheduledSchools = [];
+            const newMeta = {};
+
+            for (const item of upcomingBroadcasts) {
+                if (!scheduledSchools.includes(item.school)) {
+                    scheduledSchools.push(item.school);
+                    newMeta[item.school] = {
+                        startTimeLabel: item.startTimeLabel,
+                        title: item.title
+                    };
+                }
+            }
+
+            pinnedSchools = scheduledSchools;
+            scheduleMeta = newMeta;
+            scheduleFileName = fileName;
+
+            const label = document.getElementById('pinned-header-label');
+            if (pinnedSchools.length > 0) {
+                label.textContent = `📌 Pinned Streams — ${pinnedSchools.length} Upcoming Schools (Soonest First) — ${scheduleFileName}`;
+            } else {
+                label.textContent = `📌 Pinned Streams — ${scheduleFileName}`;
+                alert(`Schedule loaded (${fileName}), but no matching upcoming broadcasts were found after ${now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`);
+            }
+
+            renderList();
+            return true;
+        }
+
+        function handleScheduleUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                processScheduleCSV(e.target.result, file.name);
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // Automatically load today's CSV from the GitHub Pages Schedules folder.
+        async function autoLoadTodaysSchedule() {
+            const now = new Date();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const year = String(now.getFullYear()).slice(-2);
+            const fileName = `${month}-${day}-${year}.csv`;
+            const scheduleUrl = new URL(`Schedules/${fileName}`, window.location.href);
+
+            try {
+                const response = await fetch(scheduleUrl.href, { cache: 'no-store' });
+                if (!response.ok) {
+                    if (response.status !== 404) {
+                        console.warn(`Today's schedule could not be loaded (${response.status}): ${fileName}`);
+                    }
+                    return;
+                }
+
+                const csvText = await response.text();
+                processScheduleCSV(csvText, fileName);
+            } catch (error) {
+                console.warn("Unable to check for today's schedule. The page will continue without an automatically loaded schedule.", error);
+            }
+        }
+
+        // --- Stream Playback & Metering ---
         function toggleStream(id, server) {
             if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             const audio = document.getElementById(`audio-${id}`);
@@ -321,6 +628,7 @@
         initAudioBank();
         renderList();
         window.addEventListener('resize', adjustHeaderMargin);
+        autoLoadTodaysSchedule();
     </script>
 </body>
 </html>
