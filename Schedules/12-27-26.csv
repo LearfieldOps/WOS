@@ -1,0 +1,4 @@
+Id,CalendarName,StartDate,StartTime,EndDate,EndTime,Title,TimeZone,Description,EventType,ContactName,ContactInfo,Location,Url,Resources,InternalNotes
+59ca9806-71b4-4b69-990c-5c7d742a3b2a,Saint Louis Men's Basketball,12/27/2026,01:45 PM,12/27/2026,05:15 PM,Saint Louis vs. Missouri Baptist (MBB - LS1),Central Standard Time,Created by Integration,Men's Basketball,,,UNASSIGNED,,SLU Billikens - LS 1,
+9f62bd94-7a85-46b3-71aa-08df5466bfa3,Army Football Show,12/27/2026,05:00 PM,12/27/2026,06:00 PM,This Week in Army Football (ARMY - LS 1),Eastern Standard Time,,Show,,,External,,Army Black Knights - LS 1,
+aa8a298e-485d-4725-088f-08df1d6f7bae,MINN Timberwolves Basketball,12/27/2026,07:00 PM,12/28/2026,01:00 AM,MN-T'Wolves (NBA) Game,Central Standard Time,,Distribution,,,UNASSIGNED,,"XDS- Channel (Wolves/Lynx), Minnesota Timberwolves - LS",
