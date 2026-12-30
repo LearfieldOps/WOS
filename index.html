@@ -210,7 +210,7 @@
                 <img src="Logo.png" alt="Logo" style="height:45px;">
                 <div>
                     <div style="font-weight:900; font-size:1.4rem;">JC Wall of Sound</div>
-                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-15.3</div>
+                    <div style="font-size:0.6rem; color:var(--text-dim); font-weight: bold;">Ver. 1.12-16.0</div>
                 </div>
             </div>
             <div class="header-clock" id="digitalClock">--:--:-- --</div>
@@ -222,9 +222,12 @@
             </div>
         </div>
         <div id="pinned-outer">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:10px; flex-wrap:wrap;">
                 <div id="pinned-header-label" style="font-size: 0.72rem; font-weight: 900; letter-spacing: 0.06em; color: var(--primary-blue); text-transform: uppercase;">📌 Pinned Streams</div>
-                <button onclick="clearAllPins()" style="background:var(--btn-idle); border:1px solid var(--border-color); border-radius:4px; padding:3px 10px; color:var(--text-main); font-size:0.65rem; font-weight:bold; cursor:pointer;">Clear Pins</button>
+                <div style="display:flex; gap:6px;">
+                    <button onclick="autoLoadTodaysSchedule(true)" style="background:var(--btn-idle); border:1px solid var(--border-color); border-radius:4px; padding:3px 10px; color:var(--text-main); font-size:0.65rem; font-weight:bold; cursor:pointer;">↻ Reload iCal</button>
+                    <button onclick="clearAllPins()" style="background:var(--btn-idle); border:1px solid var(--border-color); border-radius:4px; padding:3px 10px; color:var(--text-main); font-size:0.65rem; font-weight:bold; cursor:pointer;">Clear Pins</button>
+                </div>
             </div>
             <div id="pinned-container" style="display: flex; flex-direction: column;"></div>
         </div>
@@ -466,78 +469,142 @@
             renderList();
         }
 
-        // --- Schedule CSV Loading & Matching ---
-        function parseCSV(text) {
-            const rows = [];
-            let currentRow = [];
-            let currentVal = '';
-            let inQuotes = false;
+        // --- iCal Schedule Loading & Matching ---
+        const ICAL_FEED_URL = 'https://broadcastcalendarapi.learfield.net/api/Link/GetData?hash=769BEB28499141F2936C16E682DC79BA';
+        // Optional: set to a CORS proxy/worker prefix you control (e.g. 'https://my-worker.example.com/?url=')
+        const ICAL_CORS_PROXY = '';
 
-            for (let i = 0; i < text.length; i++) {
-                const char = text[i];
-                const nextChar = text[i + 1];
+        function unfoldIcal(text) {
+            return text.replace(/\r\n[ \t]|\r[ \t]|\n[ \t]/g, '');
+        }
 
-                if (char === '"') {
-                    if (inQuotes && nextChar === '"') {
-                        currentVal += '"';
-                        i++;
-                    } else {
-                        inQuotes = !inQuotes;
-                    }
-                } else if (char === ',' && !inQuotes) {
-                    currentRow.push(currentVal.trim());
-                    currentVal = '';
-                } else if ((char === '\r' || char === '\n') && !inQuotes) {
-                    if (char === '\r' && nextChar === '\n') i++;
-                    currentRow.push(currentVal.trim());
-                    if (currentRow.some(cell => cell !== '')) rows.push(currentRow);
-                    currentRow = [];
-                    currentVal = '';
-                } else {
-                    currentVal += char;
+        function unescapeIcalText(val) {
+            return (val || '')
+                .replace(/\\n/gi, ' ')
+                .replace(/\\,/g, ',')
+                .replace(/\\;/g, ';')
+                .replace(/\\\\/g, '\\')
+                .trim();
+        }
+
+        function parseIcalProperty(line) {
+            const colonIdx = line.indexOf(':');
+            if (colonIdx === -1) return null;
+            const left = line.slice(0, colonIdx);
+            const value = line.slice(colonIdx + 1);
+            const parts = left.split(';');
+            const name = parts[0].toUpperCase();
+            const params = {};
+            for (let i = 1; i < parts.length; i++) {
+                const eq = parts[i].indexOf('=');
+                if (eq !== -1) {
+                    params[parts[i].slice(0, eq).toUpperCase()] = parts[i].slice(eq + 1).replace(/^"|"$/g, '');
                 }
             }
-            if (currentVal !== '' || currentRow.length > 0) {
-                currentRow.push(currentVal.trim());
-                if (currentRow.some(cell => cell !== '')) rows.push(currentRow);
-            }
-            return rows;
+            return { name, params, value };
         }
 
-        function parseStartTime(timeStr, now) {
-            if (!timeStr) return null;
-            const clean = timeStr.trim();
-
-            const timeMatch = clean.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
-            if (!timeMatch) return null;
-
-            let hours = parseInt(timeMatch[1], 10);
-            const minutes = parseInt(timeMatch[2], 10);
-            const seconds = timeMatch[3] ? parseInt(timeMatch[3], 10) : 0;
-            const meridiem = timeMatch[4] ? timeMatch[4].toUpperCase() : null;
-
-            if (meridiem === 'PM' && hours < 12) hours += 12;
-            if (meridiem === 'AM' && hours === 12) hours = 0;
-
-            const parsedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, seconds);
-
-            const dateMatch = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
-            if (dateMatch) {
-                const month = parseInt(dateMatch[1], 10) - 1;
-                const day = parseInt(dateMatch[2], 10);
-                let year = parseInt(dateMatch[3], 10);
-                if (year < 100) year += 2000;
-                parsedDate.setFullYear(year, month, day);
+        function getTimeZoneOffsetMs(date, timeZone) {
+            try {
+                const parts = new Intl.DateTimeFormat('en-US', {
+                    timeZone,
+                    year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit',
+                    hour12: false
+                }).formatToParts(date);
+                const map = {};
+                for (const p of parts) map[p.type] = p.value;
+                const hour = map.hour === '24' ? '00' : map.hour;
+                const asUtc = Date.UTC(
+                    Number(map.year), Number(map.month) - 1, Number(map.day),
+                    Number(hour), Number(map.minute), Number(map.second)
+                );
+                return asUtc - date.getTime();
+            } catch {
+                return null;
             }
-
-            return parsedDate;
         }
 
-        function matchSchoolFromCalendar(calendarName) {
-            if (!calendarName) return null;
-            const calLower = calendarName.toLowerCase();
+        function parseIcalDate(rawValue, params = {}) {
+            const v = (rawValue || '').trim();
+            const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i);
+            if (!m) return null;
 
-            // Sort longest school name first so "Oklahoma State" matches before "Oklahoma"
+            const year = Number(m[1]);
+            const month = Number(m[2]) - 1;
+            const day = Number(m[3]);
+            const isDateOnly = !m[4] || params.VALUE === 'DATE';
+
+            if (isDateOnly) {
+                return { date: new Date(year, month, day, 0, 0, 0), allDay: true };
+            }
+
+            const hour = Number(m[4]);
+            const minute = Number(m[5]);
+            const second = Number(m[6]);
+            const isUtc = Boolean(m[7]);
+
+            if (isUtc) {
+                return { date: new Date(Date.UTC(year, month, day, hour, minute, second)), allDay: false };
+            }
+
+            const tzid = params.TZID;
+            if (tzid) {
+                const guessUtc = new Date(Date.UTC(year, month, day, hour, minute, second));
+                const offsetMs = getTimeZoneOffsetMs(guessUtc, tzid);
+                if (offsetMs !== null) {
+                    return { date: new Date(guessUtc.getTime() - offsetMs), allDay: false };
+                }
+            }
+
+            return { date: new Date(year, month, day, hour, minute, second), allDay: false };
+        }
+
+        function parseIcalEvents(icsText) {
+            const unfolded = unfoldIcal(icsText);
+            const lines = unfolded.split(/\r\n|\r|\n/);
+            const events = [];
+            let current = null;
+
+            for (const line of lines) {
+                const upper = line.trim().toUpperCase();
+                if (upper === 'BEGIN:VEVENT') {
+                    current = {};
+                    continue;
+                }
+                if (upper === 'END:VEVENT') {
+                    if (current) events.push(current);
+                    current = null;
+                    continue;
+                }
+                if (!current) continue;
+
+                const prop = parseIcalProperty(line);
+                if (!prop) continue;
+
+                if (prop.name === 'DTSTART') {
+                    current.dtstart = parseIcalDate(prop.value, prop.params);
+                } else if (prop.name === 'SUMMARY') {
+                    current.summary = unescapeIcalText(prop.value);
+                } else if (prop.name === 'DESCRIPTION') {
+                    current.description = unescapeIcalText(prop.value);
+                } else if (prop.name === 'LOCATION') {
+                    current.location = unescapeIcalText(prop.value);
+                }
+            }
+            return events;
+        }
+
+        function isSameLocalDay(a, b) {
+            return a.getFullYear() === b.getFullYear()
+                && a.getMonth() === b.getMonth()
+                && a.getDate() === b.getDate();
+        }
+
+        function matchSchoolFromEvent(ev) {
+            const haystack = [ev.summary, ev.location, ev.description].filter(Boolean).join(' ').toLowerCase();
+            if (!haystack) return null;
+
             const sortedSchools = [...schoolData]
                 .filter(s => s.school !== 'Backup' && s.school !== 'z-Test Channel')
                 .sort((a, b) => b.school.length - a.school.length);
@@ -545,63 +612,46 @@
             for (const item of sortedSchools) {
                 const escaped = item.school.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 const regex = new RegExp(`\\b${escaped}\\b`, 'i');
-                if (regex.test(calLower)) {
+                if (regex.test(haystack)) {
                     return item.school;
                 }
             }
             return null;
         }
 
-        function processScheduleCSV(csvText, fileName) {
-            const rows = parseCSV(csvText);
-            if (rows.length < 2) {
-                alert("The selected CSV file appears to be empty.");
+        function processScheduleIcal(icsText) {
+            const events = parseIcalEvents(icsText);
+            if (!events.length) {
+                console.warn('iCal feed contained no VEVENT entries.');
                 return false;
             }
 
-            // Detect header row vs data row
-            let startIdx = 0;
-            const headerB = (rows[0][1] || '').toLowerCase();
-            const headerD = (rows[0][3] || '').toLowerCase();
-            if (headerB.includes('calendar') || headerD.includes('start')) {
-                startIdx = 1;
-            }
-
             const now = new Date();
-            const upcomingBroadcasts = [];
+            const todaysBroadcasts = [];
 
-            for (let i = startIdx; i < rows.length; i++) {
-                const row = rows[i];
-                const calendarName = row[1]; // Column B
-                const startTimeRaw = row[3]; // Column D
-                const eventTitle   = row[6] || calendarName; // Column G (Title)
+            for (const ev of events) {
+                if (!ev.dtstart || !ev.dtstart.date) continue;
+                if (!isSameLocalDay(ev.dtstart.date, now)) continue;
 
-                const startDate = parseStartTime(startTimeRaw, now);
-                if (!startDate) continue;
+                const matchedSchool = matchSchoolFromEvent(ev);
+                if (!matchedSchool) continue;
 
-                // Keep broadcasts starting now or later
-                if (startDate >= now) {
-                    const matchedSchool = matchSchoolFromCalendar(calendarName);
-                    if (matchedSchool) {
-                        upcomingBroadcasts.push({
-                            school: matchedSchool,
-                            startDate: startDate,
-                            startTimeLabel: startDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-                            title: eventTitle
-                        });
-                    }
-                }
+                todaysBroadcasts.push({
+                    school: matchedSchool,
+                    startDate: ev.dtstart.date,
+                    allDay: ev.dtstart.allDay,
+                    startTimeLabel: ev.dtstart.allDay
+                        ? 'ALL DAY'
+                        : ev.dtstart.date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+                    title: ev.summary || matchedSchool
+                });
             }
 
-            // Sort chronologically: soonest start time first
-            upcomingBroadcasts.sort((a, b) => a.startDate - b.startDate);
+            todaysBroadcasts.sort((a, b) => a.startDate - b.startDate);
 
-            // Pin every unique school with an upcoming broadcast, in chronological order.
-            // The user can manually unpin any school afterward.
             const scheduledSchools = [];
             const newMeta = {};
-
-            for (const item of upcomingBroadcasts) {
+            for (const item of todaysBroadcasts) {
                 if (!scheduledSchools.includes(item.school)) {
                     scheduledSchools.push(item.school);
                     newMeta[item.school] = {
@@ -613,42 +663,35 @@
 
             pinnedSchools = scheduledSchools;
             scheduleMeta = newMeta;
-            scheduleFileName = fileName;
+            scheduleFileName = 'Learfield iCal';
 
             const label = document.getElementById('pinned-header-label');
-            if (pinnedSchools.length > 0) {
-                label.textContent = `📌 Pinned Streams — ${pinnedSchools.length} External Broadcasts — ${scheduleFileName}`;
-            } else {
-                label.textContent = `📌 Pinned Streams — ${scheduleFileName}`;
-                alert(`Schedule loaded (${fileName}), but no matching upcoming broadcasts were found after ${now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`);
-            }
+            const dateLabel = now.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit' });
+            label.textContent = pinnedSchools.length > 0
+                ? `📌 Pinned Streams — ${pinnedSchools.length} Broadcasts (${dateLabel}) — Learfield iCal`
+                : `📌 Pinned Streams — No Matches (${dateLabel}) — Learfield iCal`;
 
             renderList();
             return true;
         }
 
-        // Automatically load today's CSV from the GitHub Pages Schedules folder.
-        async function autoLoadTodaysSchedule() {
-            const now = new Date();
-            const month = String(now.getMonth() + 1).padStart(2, '0');
-            const day = String(now.getDate()).padStart(2, '0');
-            const year = String(now.getFullYear()).slice(-2);
-            const fileName = `${month}-${day}-${year}.csv`;
-            const scheduleUrl = new URL(`Schedules/${fileName}`, window.location.href);
+        async function autoLoadTodaysSchedule(showErrors = false) {
+            const targetUrl = ICAL_CORS_PROXY
+                ? `${ICAL_CORS_PROXY}${encodeURIComponent(ICAL_FEED_URL)}`
+                : ICAL_FEED_URL;
 
             try {
-                const response = await fetch(scheduleUrl.href, { cache: 'no-store' });
+                const response = await fetch(targetUrl, { cache: 'no-store' });
                 if (!response.ok) {
-                    if (response.status !== 404) {
-                        console.warn(`Today's schedule could not be loaded (${response.status}): ${fileName}`);
-                    }
-                    return;
+                    throw new Error(`HTTP ${response.status}`);
                 }
-
-                const csvText = await response.text();
-                processScheduleCSV(csvText, fileName);
+                const icsText = await response.text();
+                processScheduleIcal(icsText);
             } catch (error) {
-                console.warn("Unable to check for today's schedule. The page will continue without an automatically loaded schedule.", error);
+                console.warn('Unable to load Learfield iCal schedule (likely CORS or network restriction).', error);
+                if (showErrors) {
+                    alert('Could not load the Learfield iCal feed directly in the browser. Check DevTools Console for CORS/network details.');
+                }
             }
         }
 
