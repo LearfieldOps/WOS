@@ -470,9 +470,8 @@
         }
 
         // --- iCal Schedule Loading & Matching ---
-        const ICAL_FEED_URL = 'https://broadcastcalendarapi.learfield.net/api/Link/GetData?hash=769BEB28499141F2936C16E682DC79BA';
-        // Optional: set to a CORS proxy/worker prefix you control (e.g. 'https://my-worker.example.com/?url=')
-        const ICAL_CORS_PROXY = '';
+	   const ICAL_FEED_URL = 'Schedules/today.ics';
+	        const ICAL_CORS_PROXY = '';
 
         function unfoldIcal(text) {
             return text.replace(/\r\n[ \t]|\r[ \t]|\n[ \t]/g, '');
