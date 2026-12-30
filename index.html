@@ -618,7 +618,7 @@
             return null;
         }
 
-        function processScheduleIcal(icsText) {
+function processScheduleIcal(icsText) {
             const events = parseIcalEvents(icsText);
             if (!events.length) {
                 console.warn('iCal feed contained no VEVENT entries.');
@@ -626,16 +626,17 @@
             }
 
             const now = new Date();
-            const todaysBroadcasts = [];
+            const upcomingBroadcasts = [];
 
             for (const ev of events) {
                 if (!ev.dtstart || !ev.dtstart.date) continue;
                 if (!isSameLocalDay(ev.dtstart.date, now)) continue;
+                if (!ev.dtstart.allDay && ev.dtstart.date < now) continue;
 
                 const matchedSchool = matchSchoolFromEvent(ev);
                 if (!matchedSchool) continue;
 
-                todaysBroadcasts.push({
+                upcomingBroadcasts.push({
                     school: matchedSchool,
                     startDate: ev.dtstart.date,
                     allDay: ev.dtstart.allDay,
@@ -646,11 +647,11 @@
                 });
             }
 
-            todaysBroadcasts.sort((a, b) => a.startDate - b.startDate);
+            upcomingBroadcasts.sort((a, b) => a.startDate - b.startDate);
 
             const scheduledSchools = [];
             const newMeta = {};
-            for (const item of todaysBroadcasts) {
+            for (const item of upcomingBroadcasts) {
                 if (!scheduledSchools.includes(item.school)) {
                     scheduledSchools.push(item.school);
                     newMeta[item.school] = {
@@ -667,13 +668,12 @@
             const label = document.getElementById('pinned-header-label');
             const dateLabel = now.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit' });
             label.textContent = pinnedSchools.length > 0
-                ? `📌 Pinned Streams — ${pinnedSchools.length} Broadcasts (${dateLabel}) — Learfield iCal`
-                : `📌 Pinned Streams — No Matches (${dateLabel}) — Learfield iCal`;
+                ? `📌 Pinned Streams — ${pinnedSchools.length} Upcoming Broadcasts (${dateLabel}) — Learfield iCal`
+                : `📌 Pinned Streams — No Upcoming Matches (${dateLabel}) — Learfield iCal`;
 
             renderList();
             return true;
         }
-
         async function autoLoadTodaysSchedule(showErrors = false) {
             const targetUrl = ICAL_CORS_PROXY
                 ? `${ICAL_CORS_PROXY}${encodeURIComponent(ICAL_FEED_URL)}`
